@@ -1,7 +1,7 @@
 const jwt = require('jsonwebtoken');
 const GoogleCalendarCredential = require('../models/GoogleCalendarCredential');
 const { createOAuthClient, getRedirectUri, saveRefreshToken } = require('../services/googleOAuth');
-const Counselling = require('../models/counselling');
+const Counselling = require('../models/Counselling');
 const User = require('../models/User');
 const { createEvent, deleteEvent, toISTDate, toISTTime } = require('../services/googleCalendar');
 const { sendCounsellingBookingConfirmation } = require('../services/emailService');

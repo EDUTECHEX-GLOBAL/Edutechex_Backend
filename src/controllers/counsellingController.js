@@ -1,5 +1,5 @@
 // backend/src/controllers/counsellingController.js
-const Counselling = require('../models/counselling');
+const Counselling = require('../models/Counselling');
 const User = require('../models/User');
 const SatSubscription = require('../models/SatSubscription');
 const { sendCounsellingBookingConfirmation } = require('../services/emailService');
