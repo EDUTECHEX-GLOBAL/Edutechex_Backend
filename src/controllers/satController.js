@@ -75,4 +75,18 @@ async function getStudentAttempts(req, res, next) {
   } catch (error) { return next(error); }
 }
 
-module.exports = { startAttempt, completeAttempt, getStudentAttempts };
+async function getAttemptResult(req, res, next) {
+  try {
+    const { attemptId } = req.params;
+    if (!mongoose.isValidObjectId(attemptId)) {
+      return res.status(404).json({ success: false, message: 'Result not found.' });
+    }
+    const attempt = await SatAttempt.findOne({ _id: attemptId, studentId: req.user.id });
+    if (!attempt) {
+      return res.status(404).json({ success: false, message: 'Result not found.' });
+    }
+    return res.json({ success: true, result: serialize(attempt) });
+  } catch (error) { return next(error); }
+}
+
+module.exports = { startAttempt, completeAttempt, getStudentAttempts, getAttemptResult };

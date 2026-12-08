@@ -39,7 +39,44 @@ async function sendSignupNotification({ name, email, countryCode, phone, parentC
   return sendAdminBrandedEmail({ subject: `New EduTechEx student sign-up: ${name}`, heading: 'New verified student sign-up', intro: 'A student completed email verification and created an EduTechEx account.', rows });
 }
 
+function parseSender(from) {
+  const match = String(from || '').match(/^(.*)<([^>]+)>$/);
+  if (match) {
+    const name = match[1].trim().replace(/^["']|["']$/g, '');
+    return name ? { name, email: match[2].trim() } : { email: match[2].trim() };
+  }
+  return { email: String(from || '').trim() };
+}
+
 function createTransporter() {
+  if (process.env.BREVO_API_KEY) {
+    return {
+      async sendMail({ from, to, subject, html, text }) {
+        const recipients = (Array.isArray(to) ? to : [to]).filter(Boolean).map((email) => ({ email: String(email).trim() }));
+        const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: {
+            'accept': 'application/json',
+            'content-type': 'application/json',
+            'api-key': process.env.BREVO_API_KEY,
+          },
+          body: JSON.stringify({
+            sender: parseSender(from),
+            to: recipients,
+            subject,
+            htmlContent: html,
+            textContent: text,
+          }),
+        });
+        if (!response.ok) {
+          const body = await response.text();
+          throw new Error(`BREVO_API_ERROR_${response.status}: ${body}`);
+        }
+        return response.json();
+      },
+    };
+  }
+
   const { BREVO_SMTP_HOST, BREVO_SMTP_PORT, BREVO_SMTP_USER, BREVO_SMTP_KEY } = process.env;
   if (!BREVO_SMTP_HOST || !BREVO_SMTP_PORT || !BREVO_SMTP_USER || !BREVO_SMTP_KEY) {
     throw new Error('SMTP_NOT_CONFIGURED');
@@ -49,6 +86,7 @@ function createTransporter() {
     host: BREVO_SMTP_HOST,
     port,
     secure: port === 465,
+    family: 4,
     auth: { user: BREVO_SMTP_USER, pass: BREVO_SMTP_KEY },
   });
 }
