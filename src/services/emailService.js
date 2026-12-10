@@ -203,4 +203,68 @@ async function sendCounsellingBookingConfirmation({ email, name, mockTestId, boo
   });
 }
 
-module.exports = { sendSignupOtp, sendPaymentOtp, sendCounsellingBookingConfirmation, sendContactNotification, sendSignupNotification };
+async function sendCounsellorAccessRequestEmail({
+  counsellorEmail,
+  counsellorName,
+  student,
+  requestDate,
+  accessCode,
+  expiresAt,
+}) {
+  const transporter = createTransporter();
+  const from = process.env.EMAIL_FROM || process.env.BREVO_SMTP_USER;
+  const studentPhone = `${student.countryCode || ''} ${student.phone || ''}`.trim() || 'N/A';
+  const parentPhone = student.parentPhone
+    ? `${student.parentCountryCode || ''} ${student.parentPhone}`.trim()
+    : 'N/A';
+  const formattedDate = new Date(requestDate).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+  const formattedExpiry = new Date(expiresAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+
+  const rows = [
+    ['Student Name', student.name],
+    ['Student Email', student.email],
+    ['Student Phone Number', studentPhone],
+    ['Parent Phone Number', parentPhone],
+    ['Gender', student.gender || 'N/A'],
+    ['Curriculum', student.curriculum || 'N/A'],
+    ['Student ID', String(student.id || student._id)],
+    ['Request Date', `${formattedDate} IST`],
+    ['Request Type', 'Free SAT Access'],
+  ];
+
+  const textRows = rows.map(([label, value]) => `${label}: ${value}`).join('\n');
+  const htmlRows = rows
+    .map(([label, value]) => `<tr><th style="padding:8px 10px;text-align:left;vertical-align:top;border-bottom:1px solid #e2e8f0;color:#334155;width:42%">${escapeHtml(label)}</th><td style="padding:8px 10px;border-bottom:1px solid #e2e8f0;color:#0f172a">${escapeHtml(String(value))}</td></tr>`)
+    .join('');
+
+  await transporter.sendMail({
+    from,
+    to: counsellorEmail,
+    subject: 'New Student Request – Free SAT Mock Test Access',
+    text: `Hello ${counsellorName || 'Counsellor'},\n\nA student has requested Free SAT Mock Test Access.\n\n${textRows}\n\nGenerated Access Code (share only if approved): ${accessCode}\nExpires At: ${formattedExpiry} IST`,
+    html: renderBrandedEmail({
+      title: 'New Student Request – Free SAT Mock Test Access',
+      bodyHtml: `
+        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#475569">
+          Hello ${escapeHtml(counsellorName || 'Counsellor')}, a student has submitted a request for Free SAT Mock Test Access. Please review their details below:
+        </p>
+        <table style="border-collapse:collapse;width:100%;margin:0 0 18px;font-size:13px">
+          ${htmlRows}
+        </table>
+        <div style="margin:0 0 16px;padding:16px;background:#f0f9ff;border:1.5px dashed #7dd3fc;border-radius:10px;text-align:center">
+          <p style="margin:0 0 6px;font-size:12px;font-weight:600;color:#0369a1;text-transform:uppercase;letter-spacing:0.6px">
+            Single-Use Access Code (Share only if approved)
+          </p>
+          <span style="font-size:24px;font-weight:800;letter-spacing:4px;color:#0284c7;font-family:'Poppins',Arial,sans-serif">${escapeHtml(accessCode)}</span>
+          <p style="margin:8px 0 0;font-size:12px;color:#64748b">Valid until ${escapeHtml(formattedExpiry)} IST</p>
+        </div>
+        <p style="margin:0;font-size:13px;line-height:1.55;color:#64748b">
+          To approve, forward this access code to the student. To decline, simply do not share the code.
+        </p>
+      `,
+    }),
+    attachments: getLogoAttachments(),
+  });
+}
+
+module.exports = { sendSignupOtp, sendPaymentOtp, sendCounsellingBookingConfirmation, sendContactNotification, sendSignupNotification, sendCounsellorAccessRequestEmail };

@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const SatSubscription = require('../models/SatSubscription');
+const CounsellorAccess = require('../models/CounsellorAccess');
 const PaymentOtp = require('../models/PaymentOtp');
 const { sendPaymentOtp } = require('../services/emailService');
 
@@ -118,10 +119,13 @@ async function razorpayRequest(path, method = 'GET', payload) {
 
 async function getSubscription(req, res, next) {
   try {
-    const purchases = await getActiveAccess(req.user.id);
+    const [purchases, hasCounsellorAccess] = await Promise.all([
+      getActiveAccess(req.user.id),
+      CounsellorAccess.exists({ studentId: req.user.id, status: 'Redeemed' }),
+    ]);
     const unlockedTestIds = [...new Set(purchases.flatMap((purchase) => purchase.testIds))].sort((a, b) => Number(a) - Number(b));
     const expiresAt = purchases.reduce((latest, purchase) => !latest || purchase.expiresAt > latest ? purchase.expiresAt : latest, null);
-    const fullAccess = purchases.some((purchase) => purchase.planId === 'complete');
+    const fullAccess = purchases.some((purchase) => purchase.planId === 'complete') || Boolean(hasCounsellorAccess);
     const includesCounselling = purchases.some((purchase) => purchase.includesCounselling || purchase.planId === 'complete');
     return res.json({
       success: true,

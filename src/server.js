@@ -9,6 +9,8 @@ const satRoutes = require('./routes/satRoutes');
 const subscriptionRoutes = require('./routes/subscriptionRoutes');
 const contactRoutes = require('./routes/contactroutes');
 const counsellingRoutes = require('./routes/counsellingRoutes');
+const counsellorAccessRoutes = require('./routes/counsellorAccessRoutes');
+const { listCounsellors } = require('./controllers/counsellorAccessController');
 const googleCalendarOAuthRoutes = require('./routes/googleCalendarOAuthRoutes');
 const { googleCalendarCallback } = require('./controllers/googleCalendarController');
 
@@ -41,6 +43,8 @@ app.use('/api/contact', contactRoutes);
 // Counselling: the frontend uses "counseling" (one l); keep the old spelling working too
 app.use('/api/counseling', counsellingRoutes);
 app.use('/api/counselling', counsellingRoutes);
+app.get('/api/counsellors', listCounsellors);
+app.use('/api/counsellor-access', counsellorAccessRoutes);
 app.use('/api/calendar/oauth', googleCalendarOAuthRoutes);
 
 const googleCallbackSetting = process.env.GOOGLE_REDIRECT_PATH || '/api/calendar/oauth/callback';

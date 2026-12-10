@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const SatAttempt = require('../models/SatAttempt');
 const SatSubscription = require('../models/SatSubscription');
+const CounsellorAccess = require('../models/CounsellorAccess');
 
 function normalizeTestId(value) {
   const number = Number(value);
@@ -30,8 +31,13 @@ async function startAttempt(req, res, next) {
     const testId = normalizeTestId(req.body?.testId);
     if (!testId) return res.status(400).json({ success: false, message: 'Test ID must be between 01 and 150.' });
     if (Number(testId) > 5) {
-      const hasAccess = await SatSubscription.exists({ studentId: req.user.id, status: 'active', expiresAt: { $gt: new Date() }, testIds: testId });
-      if (!hasAccess) return res.status(403).json({ success: false, message: 'Purchase the SAT paper pack to access this mock test.' });
+      const [hasPaidAccess, hasCounsellorAccess] = await Promise.all([
+        SatSubscription.exists({ studentId: req.user.id, status: 'active', expiresAt: { $gt: new Date() }, testIds: testId }),
+        CounsellorAccess.exists({ studentId: req.user.id, status: 'Redeemed' }),
+      ]);
+      if (!hasPaidAccess && !hasCounsellorAccess) {
+        return res.status(403).json({ success: false, message: 'Purchase the SAT paper pack or unlock via counsellor access to start this mock test.' });
+      }
     }
     const attempt = await SatAttempt.create({
       studentId: req.user.id,
@@ -89,4 +95,46 @@ async function getAttemptResult(req, res, next) {
   } catch (error) { return next(error); }
 }
 
-module.exports = { startAttempt, completeAttempt, getStudentAttempts, getAttemptResult };
+async function submitAttempt(req, res, next) {
+  try {
+    const testId = normalizeTestId(req.body?.testId);
+    if (!testId) return res.status(400).json({ success: false, message: 'Test ID must be between 01 and 150.' });
+    if (Number(testId) > 5) {
+      const [hasPaidAccess, hasCounsellorAccess] = await Promise.all([
+        SatSubscription.exists({ studentId: req.user.id, status: 'active', expiresAt: { $gt: new Date() }, testIds: testId }),
+        CounsellorAccess.exists({ studentId: req.user.id, status: 'Redeemed' }),
+      ]);
+      if (!hasPaidAccess && !hasCounsellorAccess) {
+        return res.status(403).json({ success: false, message: 'Purchase the SAT paper pack or unlock via counsellor access to submit this mock test.' });
+      }
+    }
+
+    const modules = Array.isArray(req.body?.modules) ? req.body.modules : [];
+    const rwModules = modules.filter((m) => String(m?.subject || '').toLowerCase().includes('reading') || String(m?.name || '').toLowerCase().includes('reading'));
+    const mathModules = modules.filter((m) => String(m?.subject || '').toLowerCase().includes('math') || String(m?.name || '').toLowerCase().includes('math'));
+    const readingWritingCorrect = rwModules.reduce((sum, m) => sum + (Number(m.correct) || 0), 0);
+    const mathCorrect = mathModules.reduce((sum, m) => sum + (Number(m.correct) || 0), 0);
+    const totalCorrect = Number.isInteger(Number(req.body?.rawScore)) ? Number(req.body.rawScore) : readingWritingCorrect + mathCorrect;
+    const readingWritingScore = Math.min(800, Math.max(200, Number(req.body?.readingWritingScore) || 200));
+    const mathScore = Math.min(800, Math.max(200, Number(req.body?.mathScore) || 200));
+    const totalScore = Math.min(1600, Math.max(400, Number(req.body?.scaleScore) || readingWritingScore + mathScore));
+
+    const attempt = await SatAttempt.create({
+      studentId: req.user.id,
+      studentEmail: req.user.email,
+      testId,
+      title: `Full SAT Mock ${testId}`,
+      status: 'completed',
+      completedAt: new Date(),
+      readingWritingCorrect,
+      mathCorrect,
+      totalCorrect,
+      readingWritingScore,
+      mathScore,
+      totalScore,
+    });
+    return res.status(201).json({ success: true, attemptId: attempt.id, result: serialize(attempt) });
+  } catch (error) { return next(error); }
+}
+
+module.exports = { startAttempt, completeAttempt, submitAttempt, getStudentAttempts, getAttemptResult };
