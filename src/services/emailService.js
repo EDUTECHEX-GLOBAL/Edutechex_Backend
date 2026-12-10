@@ -49,7 +49,7 @@ function parseSender(from) {
 }
 
 function createTransporter() {
-  if (process.env.BREVO_API_KEY) {
+  if (process.env.BREVO_API_KEY && process.env.BREVO_API_KEY.startsWith('xkeysib-')) {
     return {
       async sendMail({ from, to, subject, html, text }) {
         const recipients = (Array.isArray(to) ? to : [to]).filter(Boolean).map((email) => ({ email: String(email).trim() }));
@@ -78,7 +78,8 @@ function createTransporter() {
   }
 
   const { BREVO_SMTP_HOST, BREVO_SMTP_PORT, BREVO_SMTP_USER, BREVO_SMTP_KEY } = process.env;
-  if (!BREVO_SMTP_HOST || !BREVO_SMTP_PORT || !BREVO_SMTP_USER || !BREVO_SMTP_KEY) {
+  const smtpPass = BREVO_SMTP_KEY || process.env.BREVO_API_KEY;
+  if (!BREVO_SMTP_HOST || !BREVO_SMTP_PORT || !BREVO_SMTP_USER || !smtpPass) {
     throw new Error('SMTP_NOT_CONFIGURED');
   }
   const port = Number(BREVO_SMTP_PORT);
@@ -86,8 +87,9 @@ function createTransporter() {
     host: BREVO_SMTP_HOST,
     port,
     secure: port === 465,
+    requireTLS: port === 587,
     family: 4,
-    auth: { user: BREVO_SMTP_USER, pass: BREVO_SMTP_KEY },
+    auth: { user: BREVO_SMTP_USER, pass: smtpPass },
   });
 }
 
